@@ -1,0 +1,39 @@
+phantom:
+  size: 512
+  pixel_spacing_mm: 0.7
+  lung_hu: -850.0
+  tissue_hu: 40.0
+  air_hu: -1000.0
+  bone_hu: 500.0
+  vessel_hu: 60.0
+  nodule_hu: 30.0
+  vessel_seed: 42
+
+nodule:
+  sizes_mm: [3.0, 6.0, 10.0]
+  position_offset_px: [92, 0]
+
+dose:
+  mas_levels: [5, 10, 20, 50, 100]
+  photons_per_mas: 200.0
+  path_length_factor: 3.0
+  electronic_noise_hu: 10.0
+
+denoisers:
+  classical:
+    nlm: {h: 5.0, patch_size: 5, patch_distance: 6}
+    tv:  {weight: 0.05}
+  deep:
+    dncnn: {depth: 17, channels: 64, epochs: 20, lr: 0.001, batch: 8}
+    unet:  {base_channels: 32, epochs: 20, lr: 0.001, batch: 8}
+
+metrics:
+  vanishing_contrast_threshold: 50.0
+  rose_cnr_threshold: 3.0
+  background_ring_inner_px: 22
+  background_ring_outer_px: 44
+
+evaluation:
+  seed: 42
+  output_dir: results
+  deep_train_pairs: 40

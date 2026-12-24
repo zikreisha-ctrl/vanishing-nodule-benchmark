@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this repository in coursework or research, please cite it."
+title: "The Vanishing Nodule Threshold: Quantifying Small Lung Nodule Loss Under Low-Dose CT Denoising"
+version: "0.1.0"
+license: MIT
+type: software
+
+authors:
+  - given-names: "Muiz Zikri Muhammad Khafif"
+    affiliation: "KOLEJ MARA KULIM"
+
+repository-code: "https://github.com/zikreisha-ctrl/vanishing-nodule-benchmark"

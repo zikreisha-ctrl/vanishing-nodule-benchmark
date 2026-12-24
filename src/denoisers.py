@@ -1,0 +1,133 @@
+"""Unified denoising interface: classical (NLM, TV) + PyTorch (DnCNN, U-Net)."""
+from __future__ import annotations
+from typing import Dict, Optional, Tuple
+import numpy as np
+import torch
+import torch.nn as nn
+
+from skimage.restoration import denoise_nl_means, denoise_tv_chambolle
+
+
+def _hu_to_unit(img_hu):
+    return np.clip((img_hu + 1000.0) / 2000.0, 0.0, 1.0).astype(np.float32)
+
+
+def _unit_to_hu(img_u):
+    return (img_u.astype(np.float32) * 2000.0 - 1000.0)
+
+
+def nlm_denoise(image_hu, h=5.0, patch_size=5, patch_distance=6, **_):
+    u = _hu_to_unit(image_hu)
+    out = denoise_nl_means(u, h=h, patch_size=patch_size,
+                           patch_distance=patch_distance, fast_mode=True)
+    return _unit_to_hu(out)
+
+
+def tv_denoise(image_hu, weight=0.05, **_):
+    u = _hu_to_unit(image_hu)
+    out = denoise_tv_chambolle(u, weight=weight)
+    return _unit_to_hu(out)
+
+
+class DnCNN(nn.Module):
+    def __init__(self, depth=17, channels=64):
+        super().__init__()
+        layers = [nn.Conv2d(1, channels, 3, padding=1), nn.ReLU(inplace=True)]
+        for _ in range(depth - 2):
+            layers += [nn.Conv2d(channels, channels, 3, padding=1),
+                       nn.BatchNorm2d(channels), nn.ReLU(inplace=True)]
+        layers.append(nn.Conv2d(channels, 1, 3, padding=1))
+        self.net = nn.Sequential(*layers)
+
+    def forward(self, x):
+        return x - self.net(x)
+
+
+class LightUNet(nn.Module):
+    def __init__(self, base=32):
+        super().__init__()
+        self.down1 = nn.Sequential(_conv(1, base), _conv(base, base))
+        self.pool1 = nn.MaxPool2d(2)
+        self.down2 = nn.Sequential(_conv(base, base * 2), _conv(base * 2, base * 2))
+        self.up1 = nn.ConvTranspose2d(base * 2, base, 2, stride=2)
+        self.dec1 = nn.Sequential(_conv(base * 2, base), _conv(base, base))
+        self.out = nn.Conv2d(base, 1, 1)
+
+    def forward(self, x):
+        d1 = self.down1(x)
+        d2 = self.down2(self.pool1(d1))
+        u1 = self.up1(d2)
+        if u1.shape[-2:] != d1.shape[-2:]:
+            u1 = nn.functional.interpolate(u1, size=d1.shape[-2:], mode="nearest")
+        merged = torch.cat([u1, d1], dim=1)
+        return x - self.out(self.dec1(merged))
+
+
+def _conv(cin, cout):
+    return nn.Sequential(nn.Conv2d(cin, cout, 3, padding=1), nn.ReLU(inplace=True))
+
+
+_MODEL_CACHE: Dict[str, nn.Module] = {}
+
+
+def _device():
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def _to_tensor(img_hu):
+    return torch.from_numpy((img_hu / 1000.0).astype(np.float32))[None, None]
+
+
+def _from_tensor(t):
+    return (t.detach().cpu().numpy()[0, 0] * 1000.0).astype(np.float32)
+
+
+def train_deep_denoiser(kind, clean_noisy_pairs, epochs=20, lr=1e-3,
+                        batch=8, seed=0, **arch_kwargs):
+    torch.manual_seed(seed)
+    if kind == "dncnn":
+        model = DnCNN(depth=arch_kwargs.get("depth", 17),
+                      channels=arch_kwargs.get("channels", 64))
+    elif kind == "unet":
+        model = LightUNet(base=arch_kwargs.get("base_channels", 32))
+    else:
+        raise ValueError(f"unknown deep model: {kind}")
+
+    dev = _device()
+    model = model.to(dev)
+    opt = torch.optim.Adam(model.parameters(), lr=lr)
+    loss_fn = nn.MSELoss()
+
+    cleans = torch.stack([_to_tensor(c) for c, _ in clean_noisy_pairs])
+    noisys = torch.stack([_to_tensor(n) for _, n in clean_noisy_pairs])
+    n = len(clean_noisy_pairs)
+
+    for _ep in range(epochs):
+        perm = torch.randperm(n)
+        for i in range(0, n, batch):
+            idx = perm[i:i + batch]
+            x = noisys[idx].to(dev)
+            y = cleans[idx].to(dev)
+            loss = loss_fn(model(x), y)
+            opt.zero_grad(); loss.backward(); opt.step()
+    model.eval()
+    return model
+
+
+def deep_denoise(image_hu, model):
+    dev = _device()
+    with torch.no_grad():
+        y = model(_to_tensor(image_hu).to(dev))
+    return _from_tensor(y)
+
+
+def denoise(image_hu, method, **kwargs):
+    if method == "none":
+        return image_hu.copy()
+    if method == "nlm":
+        return nlm_denoise(image_hu, **kwargs)
+    if method == "tv":
+        return tv_denoise(image_hu, **kwargs)
+    if method in ("dncnn", "unet"):
+        return deep_denoise(image_hu, kwargs["model"])
+    raise ValueError(f"unknown denoiser: {method}")
