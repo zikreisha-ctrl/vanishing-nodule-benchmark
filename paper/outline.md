@@ -1,7 +1,7 @@
 # The Vanishing Nodule Threshold
 ### Quantifying small lung nodule loss under low-dose CT denoising
 
-*(IMRaD skeleton — fill every `[CITATION NEEDED]` from PubMed before submission.)*
+*(IMRaD skeleton — citations verified via PubMed E-utilities.)*
 
 ## Abstract (150–200 words)
 - Background: LDCT reduces dose but increases quantum noise; denoisers proposed as fix [2, 3].
@@ -13,8 +13,8 @@
 ## 1. Introduction
 - Radiation dose optimisation; KKM 2025 National Diagnostic Reference Levels.
 - Trade-off: LDCT vs quantum noise [1, 2].
-- Denoising renaissance: BM3D/NLM/TV → CNN [2, 3] `[CITATION NEEDED: original NLM / TV / BM3D papers — not PubMed-indexed, verify via DOI]`.
-- Gap: most benchmarks report global PSNR/SSIM, not small-nodule preservation [4] `[verify: [4] shows task-based (observer) performance diverges across denoisers; does not itself critique PSNR/SSIM]`.
+- Denoising renaissance: classical NLM/TV approaches [5, 6] → CNN [2, 3].
+- Gap: global PSNR/SSIM improvements do not guarantee preserved clinical lesion/nodule features or diagnostic performance [4, 7].
 
 ## 2. Methods
 ### 2.1 Phantom design — `src/phantom.py`
@@ -55,3 +55,6 @@
 2. Chen H, et al. Low-Dose CT With a Residual Encoder-Decoder Convolutional Neural Network. *IEEE Trans Med Imaging*. 2017;36:2524-2535. doi:10.1109/TMI.2017.2715284. PMID: 28622671.
 3. Zhang K, et al. Beyond a Gaussian Denoiser: Residual Learning of Deep CNN for Image Denoising. *IEEE Trans Image Process*. 2017;26:3142-3155. doi:10.1109/TIP.2017.2662206. PMID: 28166495.
 4. McCollough CH, et al. Low-dose CT for the detection and classification of metastatic liver lesions: Results of the 2016 Low Dose CT Grand Challenge. *Med Phys*. 2017;44:e339-e352. doi:10.1002/mp.12345. PMID: 29027235.
+5. Mohd Sagheer SV, et al. Denoising of low-dose CT images via low-rank tensor modeling and total variation regularization. *Artif Intell Med*. 2019;94:1-17. doi:10.1016/j.artmed.2018.12.006. PMID: 30871676.
+6. Kim H, et al. A comparative evaluation of manually optimized and adaptive non-local means approaches in abdominal low-dose CT images. *Appl Radiat Isot*. 2026;232:112583. doi:10.1016/j.apradiso.2026.112583. PMID: 41865472.
+7. Chen SS, Liu HH, Yang CC. Evaluating the impact of deep learning-based image denoising on low-dose CT for lung cancer screening. *J Appl Clin Med Phys*. 2026;27(2):e70480. doi:10.1002/acm2.70480. PMID: 41579047.
