@@ -98,8 +98,8 @@ def train_deep_denoiser(kind, clean_noisy_pairs, epochs=20, lr=1e-3,
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     loss_fn = nn.MSELoss()
 
-    cleans = torch.stack([_to_tensor(c) for c, _ in clean_noisy_pairs])
-    noisys = torch.stack([_to_tensor(n) for _, n in clean_noisy_pairs])
+    cleans = torch.cat([_to_tensor(c) for c, _ in clean_noisy_pairs], dim=0)
+    noisys = torch.cat([_to_tensor(n) for _, n in clean_noisy_pairs], dim=0)
     n = len(clean_noisy_pairs)
 
     for _ep in range(epochs):

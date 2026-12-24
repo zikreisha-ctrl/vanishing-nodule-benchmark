@@ -55,9 +55,7 @@ def run_sweep(cfg, denoiser_list, out_dir):
                 pairs = _train_pairs(cfg, size_mm,
                                      cfg["evaluation"]["deep_train_pairs"], seed)
                 model = D.train_deep_denoiser(
-                    dname, pairs,
-                    epochs=arch["epochs"], lr=arch["lr"],
-                    batch=arch["batch"], seed=seed, **arch,
+                    dname, pairs, seed=seed, **arch,
                 )
                 deep_models[(dname, size_mm)] = model
 
