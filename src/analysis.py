@@ -36,15 +36,8 @@ def multi_threshold_table(raw: pd.DataFrame, cutoffs: List[float]) -> pd.DataFra
         rets = g["contrast_retention_pct"].tolist()
         min_r = float(min(rets))
         max_r = float(max(rets))
-        max_d = float(max(doses))
         for c in cutoffs:
-            vt = M.find_vanishing_threshold(doses, rets, cutoff=c)
-            if vt is not None:
-                status = "crossed"
-            elif max_r < c:
-                status = f">{max_d:.0f}"
-            else:
-                status = "n/a"
+            vt, status = M.classify_vanishing_threshold(doses, rets, cutoff=c)
             rows.append(dict(
                 nodule_type=str(ntype),
                 nodule_size_mm=float(size_mm),
@@ -62,6 +55,13 @@ def _format_cell(val, status) -> str:
     if not pd.isna(val):
         return f"{val:.1f}"
     return str(status) if status else "n/a"
+
+
+def _format_latex_cell(val, status) -> str:
+    txt = _format_cell(val, status)
+    if txt.startswith(">") or txt.startswith("<"):
+        return f"${txt}$"
+    return txt
 
 
 def _pivot_formatted(sens: pd.DataFrame, ntype: str, cutoff: float):
@@ -107,7 +107,7 @@ def table_latex(sens: pd.DataFrame, cutoff: float) -> str:
     for idx_t, t in enumerate(types):
         vals, stats, _ = _pivot_formatted(sens, t, cutoff)
         for sz in vals.index:
-            cells = [_format_cell(vals.loc[sz, c], stats.loc[sz, c]) for c in cols]
+            cells = [_format_latex_cell(vals.loc[sz, c], stats.loc[sz, c]) for c in cols]
             lines.append(f"{t.upper()} & {sz:.0f} mm & " + " & ".join(cells) + r" \\")
         if idx_t < len(types) - 1:
             lines.append(r"\hline")
@@ -143,6 +143,9 @@ def sensitivity_markdown(sens: pd.DataFrame) -> str:
     sens = _ensure_nodule_type(sens).copy()
     sens["type_order"] = sens["nodule_type"].map({t: i for i, t in enumerate(TYPE_ORDER)}).fillna(99)
     sens = sens.sort_values(["type_order", "nodule_size_mm", "denoiser", "cutoff_pct"])
+    sens["vanishing_dose_mas"] = sens["vanishing_dose_mas"].apply(
+        lambda v: "—" if pd.isna(v) else f"{float(v):.2f}"
+    )
     cols = [
         "nodule_type", "nodule_size_mm", "denoiser", "cutoff_pct",
         "vanishing_dose_mas", "status", "min_retention_pct", "max_retention_pct",

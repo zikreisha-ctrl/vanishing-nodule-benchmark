@@ -31,6 +31,6 @@ analyze:
 all: sweep figures analyze
 
 clean:
-	rm -f results/tables/*.csv
+	rm -f results/tables/*.csv results/tables/*.npz
 	rm -f results/tables/*.md results/tables/*.tex
 	rm -f results/figures/*.png results/figures/*.svg

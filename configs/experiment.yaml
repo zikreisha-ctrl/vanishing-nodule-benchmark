@@ -38,5 +38,6 @@ metrics:
 
 evaluation:
   seed: 42
+  n_repeats: 3
   output_dir: results
   deep_train_pairs: 64

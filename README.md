@@ -54,15 +54,17 @@ bash scripts/reproduce.sh deep
   - `results/figures/02_retention_curves.png`, `03_cnr_curves.png`, `04_vanishing_summary.png`.
 
 ## Colab
-Open `notebooks/01_phantom_poc.ipynb` (CPU, classical) or
-`notebooks/02_lidc_benchmark.ipynb` (T4, includes DnCNN/U-Net).
+- `notebooks/01_phantom_poc.ipynb` — CPU proof of concept (classical denoisers).
+- `notebooks/02_lidc_benchmark.ipynb` — T4/L4 GPU repo-backed 5-denoiser sweep + LIDC loader + auto-zip download.
+- `notebooks/03_standalone_deep_sweep_colab.ipynb` — **Self-contained single-file T4/L4 Colab notebook** (no `git clone` required; embeds the full corrected pipeline, runs `pytest` + automated sanity checks, generates all tables & figures, and downloads `deep_sweep_results_fixed.zip`).
 
 ## Reproducibility & scientific integrity guarantees
-- Fixed seeds in `configs/experiment.yaml`; no mocked or hardcoded numbers.
+- Fixed seeds and `n_repeats: 3` noise-realization averaging in `configs/experiment.yaml`; no mocked or hardcoded numbers.
 - `"none"` (no denoiser) control row retained (contrast retention ≈ 100% on expectation; CNR drops with dose).
-- Classical denoisers (`nlm`, `tv`) use blind noise-adaptive scaling in normalized `[0, 1]` units rather than hardcoded constants.
-- Deep denoisers (`dncnn`, `unet`) train on randomized lung phantoms (random vessel layouts, nodule positions/sizes/HU contrasts, and doses) that never overlap the held-out test phantom.
-- `tests/test_pipeline.py` verifies geometry, solid vs. GGN contrast, noise reproducibility, metric math, and leak-free training diversity.
+- Classical (`nlm`, `tv`) and deep (`dncnn`, `unet`) denoisers both use blind 2D Haar-MAD noise-level estimation so filtering adapts smoothly across 5–200 mAs without erasing high-dose GGNs.
+- Deep denoisers (`dncnn`, `unet`) train on randomized lung phantoms (balanced GGN/solid nodules, convex partial-volume blending, vessel/nodule clearance, and per-epoch nodule-stratified patch sampling) with a full 48 px exclusion zone around the held-out test ROI.
+- Non-monotonic-safe vanishing-threshold classification defines the threshold after the highest sub-cutoff dose (preventing false `n/a` on high-dose drops and false `crossed` on transient low-dose spikes).
+- `tests/test_pipeline.py` verifies geometry, solid vs. GGN contrast, noise reproducibility, threshold edge cases, LaTeX escaping, and leak-free training diversity.
 
 ## Repository layout
 | Path | Purpose |

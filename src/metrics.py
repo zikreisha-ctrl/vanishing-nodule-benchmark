@@ -38,12 +38,36 @@ def ssim_hu(clean_hu, denoised_hu):
     return float(ssim(a, b, data_range=1.0))
 
 
-def find_vanishing_threshold(doses, retentions, cutoff=50.0) -> Optional[float]:
+def classify_vanishing_threshold(
+    doses: Sequence[float],
+    retentions: Sequence[float],
+    cutoff: float = 50.0,
+) -> tuple[Optional[float], str]:
+    """Return ``(vanishing_dose_mas, status)`` where retention stays >= cutoff above threshold.
+
+    - ``status == "n/a"``: retention >= cutoff at every tested dose (never vanished).
+    - ``status == ">{max_dose}"``: retention < cutoff at the highest tested dose
+      (never sustainably recovers within the tested mAs range).
+    - ``status == "crossed"``: interpolated dose after the last sub-cutoff point,
+      above which all higher tested doses maintain retention >= cutoff.
+    """
     order = np.argsort(doses)
     d = np.asarray(doses, dtype=float)[order]
     r = np.asarray(retentions, dtype=float)[order]
-    for i in range(1, len(d)):
-        if r[i - 1] < cutoff <= r[i]:
-            return float(d[i - 1] + (cutoff - r[i - 1]) /
-                         (r[i] - r[i - 1]) * (d[i] - d[i - 1]))
-    return None
+    below = np.where(r < cutoff)[0]
+    if len(below) == 0:
+        return None, "n/a"
+    last_below = int(below[-1])
+    if last_below == len(d) - 1:
+        return None, f">{d[-1]:.0f}"
+    vt = float(
+        d[last_below]
+        + (cutoff - r[last_below]) / (r[last_below + 1] - r[last_below])
+        * (d[last_below + 1] - d[last_below])
+    )
+    return vt, "crossed"
+
+
+def find_vanishing_threshold(doses, retentions, cutoff=50.0) -> Optional[float]:
+    vt, _ = classify_vanishing_threshold(doses, retentions, cutoff=cutoff)
+    return vt
