@@ -16,16 +16,38 @@ def _unit_to_hu(img_u):
     return (img_u.astype(np.float32) * 2000.0 - 1000.0)
 
 
-def nlm_denoise(image_hu, h=5.0, patch_size=5, patch_distance=6, **_):
+def _estimate_unit_sigma(u: np.ndarray) -> float:
+    """Blind 2D Haar-detail MAD noise estimator in normalized [0, 1] units.
+
+    Excludes clipped air pixels (u <= 0.01) so zero-clipped background outside
+    the body does not bias the median downward.
+    """
+    hh = 0.5 * (u[:-1, :-1] - u[:-1, 1:] - u[1:, :-1] + u[1:, 1:])
+    valid = (u[:-1, :-1] > 0.01) & (u[1:, 1:] > 0.01)
+    vals = np.abs(hh[valid]) if np.any(valid) else np.abs(hh)
+    sig = float(np.median(vals) / 0.67448975)
+    return max(sig, 1e-4)
+
+
+def nlm_denoise(image_hu, h: Optional[float] = None, h_factor: float = 1.15,
+                patch_size: int = 5, patch_distance: int = 6, **_):
     u = _hu_to_unit(image_hu)
-    out = denoise_nl_means(u, h=h, patch_size=patch_size,
-                           patch_distance=patch_distance, fast_mode=True)
+    sigma_est = _estimate_unit_sigma(u)
+    h_eff = float(h) if h is not None else float(h_factor * sigma_est)
+    out = denoise_nl_means(
+        u, h=h_eff, sigma=sigma_est,
+        patch_size=patch_size, patch_distance=patch_distance, fast_mode=True,
+    )
     return _unit_to_hu(out)
 
 
-def tv_denoise(image_hu, weight=0.05, **_):
+def tv_denoise(image_hu, weight: Optional[float] = None, weight_factor: float = 2.0, **_):
     u = _hu_to_unit(image_hu)
-    out = denoise_tv_chambolle(u, weight=weight)
+    if weight is not None:
+        w_eff = float(weight)
+    else:
+        w_eff = float(weight_factor * _estimate_unit_sigma(u))
+    out = denoise_tv_chambolle(u, weight=w_eff)
     return _unit_to_hu(out)
 
 

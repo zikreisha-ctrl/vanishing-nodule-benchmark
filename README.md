@@ -1,14 +1,21 @@
 # The Vanishing Nodule Threshold
 
-*Quantifying small lung nodule loss under low-dose CT denoising.*
+*Quantifying small lung nodule loss under low-dose CT denoising (Solid vs. Ground-Glass Nodules).*
 
 ## What this repo does
-Lowering CT dose is good for patients, but aggressive denoising can erase tiny
-early lung nodules. This repository quantifies **exactly at what simulated dose
-and nodule size** classical (NLM, TV) and deep-learning (DnCNN, U-Net) denoisers
-stop helping and start hiding nodules — using a **2D calibrated lung CT digital
-phantom** (fast, no dataset download) and an optional **real-slice benchmark**
-from `medmnist.NoduleMNIST3D`.
+Lowering CT dose protects patients, but aggressive denoising can erase subtle early lung nodules—especially **ground-glass nodules (GGNs)** (-650 HU, +200 HU above -850 HU lung parenchyma)—even while global PSNR and SSIM improve dramatically.
+
+This repository quantifies **at what simulated dose (5–200 mAs), nodule type (`solid` vs. `ggn`), and nodule size (3 / 6 / 10 mm)** classical noise-adaptive denoisers (`nlm`, `tv`) and leak-free deep denoisers (`dncnn`, `unet`) drop below a **50% local Contrast Retention** threshold, alongside a `"none"` control row.
+
+## Headline results (classical CPU sweep)
+
+At 10 mAs, both NLM and TV boost global PSNR by ~8–9 dB and preserve 3 mm **solid** nodules (0 HU), yet attenuate 3 mm **ground-glass nodules** (-650 HU) down to 24–31% contrast retention:
+
+![Zoom-in comparison of 3 mm solid vs. GGN at 10 mAs](results/figures/01_comparison_grid.png)
+
+Global PSNR and SSIM remain nearly identical between solid and GGN phantoms and climb steadily with denoising, masking severe local contrast loss for 3 mm GGNs (vanishing below **39.5 mAs** for NLM and **57.4 mAs** for TV at the 50% cutoff):
+
+![Global PSNR/SSIM vs. Local 3 mm Nodule Contrast Retention](results/figures/05_global_vs_local_tradeoff.png)
 
 ## Quick start
 ```bash
@@ -17,16 +24,17 @@ cd vanishing-nodule-benchmark
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pytest tests/
-python -m src.evaluate --config configs/experiment.yaml --denoisers nlm,tv
-python -m src.visualize --results results/tables
+python -m src.evaluate --config configs/experiment.yaml --denoisers none,nlm,tv
+python -m src.visualize --config configs/experiment.yaml --results results
+python -m src.analysis --config configs/experiment.yaml --results results
 ```
 
 ## One-command reproduction
 ```bash
-# classical denoisers only (CPU, ~2 min)
+# classical denoisers only (CPU, ~30 s)
 make all
 
-# with DnCNN + U-Net (needs GPU; ~10 min on Colab T4)
+# with leak-free DnCNN + U-Net (needs GPU; ~10 min on Colab T4)
 make sweep-deep && make figures analyze
 
 # or via shell wrapper:
@@ -34,39 +42,40 @@ bash scripts/reproduce.sh
 bash scripts/reproduce.sh deep
 ```
 
-`make all` runs pytest → evaluate → visualize → analyze.
-
-## Where the headline number lives
-- `results/tables/vanishing.csv` — dose (mAs) per (nodule_size_mm, denoiser) below which Contrast Retention < 50 %.
-- `results/tables/sensitivity_thresholds.csv` — same at 30 / 50 / 70 % cutoffs.
-- `results/tables/summary_for_paper.tex` — drop-in LaTeX table.
+## Tracked vs. locally generated outputs
+- **Tracked in git:**
+  - `results/tables/summary_for_paper.md` — solid vs. GGN vanishing thresholds, global vs. local PSNR/SSIM/retention/CNR tables, and 30 / 50 / 70% cutoff sensitivity.
+  - `results/tables/summary_for_paper.tex` — drop-in LaTeX table.
+  - `results/figures/01_comparison_grid.png` and `results/figures/05_global_vs_local_tradeoff.png` — headline figures embedded above.
+- **Generated locally by `make all` (gitignored):**
+  - `results/tables/raw_metrics.csv` — full per-(type, size, dose, denoiser) metrics.
+  - `results/tables/vanishing.csv` — dose (mAs) per `(nodule_type, nodule_size_mm, denoiser)` below which Contrast Retention < 50%.
+  - `results/tables/sensitivity_thresholds.csv` — thresholds at 30 / 50 / 70% cutoffs.
+  - `results/figures/02_retention_curves.png`, `03_cnr_curves.png`, `04_vanishing_summary.png`.
 
 ## Colab
 Open `notebooks/01_phantom_poc.ipynb` (CPU, classical) or
 `notebooks/02_lidc_benchmark.ipynb` (T4, includes DnCNN/U-Net).
 
-## Reproducibility guarantees
-- Fixed seeds in `configs/experiment.yaml`.
-- No mocked numbers — everything from `src/evaluate.py`.
-- `tests/test_pipeline.py` re-runs a minimal sweep and asserts reproducibility.
+## Reproducibility & scientific integrity guarantees
+- Fixed seeds in `configs/experiment.yaml`; no mocked or hardcoded numbers.
+- `"none"` (no denoiser) control row retained (contrast retention ≈ 100% on expectation; CNR drops with dose).
+- Classical denoisers (`nlm`, `tv`) use blind noise-adaptive scaling in normalized `[0, 1]` units rather than hardcoded constants.
+- Deep denoisers (`dncnn`, `unet`) train on randomized lung phantoms (random vessel layouts, nodule positions/sizes/HU contrasts, and doses) that never overlap the held-out test phantom.
+- `tests/test_pipeline.py` verifies geometry, solid vs. GGN contrast, noise reproducibility, metric math, and leak-free training diversity.
 
 ## Repository layout
 | Path | Purpose |
 |---|---|
-| `src/phantom.py` | 512×512 HU-based 2D lung phantom + nodule masks |
-| `src/noise.py` | Physically-motivated LDCT quantum noise simulator |
-| `src/denoisers.py` | Unified NLM / TV / DnCNN / U-Net interface |
+| `src/phantom.py` | 512×512 HU-based 2D lung phantom (solid & GGN) + leak-free random training generator |
+| `src/noise.py` | Calibrated LDCT Poisson quantum + Gaussian electronic noise simulator |
+| `src/denoisers.py` | Unified noise-adaptive NLM / TV + PyTorch DnCNN / U-Net interface |
 | `src/metrics.py` | Contrast Retention, CNR, PSNR, SSIM, Vanishing Threshold |
-| `src/evaluate.py` | CLI: full dose × size × denoiser sweep → CSV |
-| `src/visualize.py` | Comparison grids, CNR/survival curves, zoom-ins |
-| `src/analysis.py` | Multi-threshold sensitivity + paper-ready tables |
+| `src/evaluate.py` | CLI: full type × dose × size × denoiser sweep → CSV |
+| `src/visualize.py` | Solid vs. GGN comparison grids, retention/CNR curves, global-vs-local plots |
+| `src/analysis.py` | Multi-threshold sensitivity + global-vs-local & paper-ready tables |
 | `src/data_loader.py` | `medmnist.NoduleMNIST3D` 2D slice loader |
-| `tests/test_pipeline.py` | Pytest: geometry, reproducibility, metric math |
-
-## Scientific integrity notes
-- Vanishing threshold is computed, never hardcoded.
-- "No denoiser" control row retained (retention ≈ 100 %, threshold = NaN).
-- Citations in `paper/outline.md` are `[CITATION NEEDED — verify]` — fill from PubMed.
+| `tests/test_pipeline.py` | Pytest: geometry, solid/GGN contrast, reproducibility, metric math, leak-free training |
 
 ## License
 MIT.

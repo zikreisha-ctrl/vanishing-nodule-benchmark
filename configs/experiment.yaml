@@ -6,23 +6,26 @@ phantom:
   air_hu: -1000.0
   bone_hu: 500.0
   vessel_hu: 60.0
-  nodule_hu: 30.0
+  nodule_hu: 0.0
   vessel_seed: 42
 
 nodule:
+  types:
+    solid: 0.0       # High-contrast solid nodule (+850 HU above -850 HU lung)
+    ggn: -650.0      # Ground-glass nodule (+200 HU above -850 HU lung)
   sizes_mm: [3.0, 6.0, 10.0]
   position_offset_px: [92, 0]
 
 dose:
-  mas_levels: [5, 10, 20, 50, 100]
-  photons_per_mas: 200.0
-  path_length_factor: 3.0
+  mas_levels: [5, 10, 20, 40, 80, 150, 200]
+  photons_per_mas: 20.0
+  path_length_factor: 2.0
   electronic_noise_hu: 10.0
 
 denoisers:
   classical:
-    nlm: {h: 5.0, patch_size: 5, patch_distance: 6}
-    tv:  {weight: 0.05}
+    nlm: {h_factor: 1.15, patch_size: 5, patch_distance: 6}
+    tv:  {weight_factor: 2.0}
   deep:
     dncnn: {depth: 17, channels: 64, epochs: 20, lr: 0.001, batch: 8}
     unet:  {base_channels: 32, epochs: 20, lr: 0.001, batch: 8}
@@ -36,4 +39,4 @@ metrics:
 evaluation:
   seed: 42
   output_dir: results
-  deep_train_pairs: 40
+  deep_train_pairs: 64

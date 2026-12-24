@@ -1,8 +1,13 @@
-"""Pytest checks for geometry, reproducibility, metric math."""
+"""Pytest checks for geometry, reproducibility, metric math, and leak-free training."""
 import numpy as np
 import pytest
 
-from src.phantom import PhantomConfig, build_phantom, background_ring_mask
+from src.phantom import (
+    PhantomConfig,
+    build_phantom,
+    build_random_training_phantom,
+    background_ring_mask,
+)
 from src.noise import add_ldct_noise
 from src import metrics as M
 from src import denoisers as D
@@ -11,7 +16,9 @@ from src import denoisers as D
 @pytest.fixture(scope="module")
 def phantom():
     cfg = PhantomConfig()
-    clean, nod_mask, roi, lung = build_phantom(cfg, 6.0, (cfg.size // 2 + 92, cfg.size // 2))
+    clean, nod_mask, roi, lung = build_phantom(
+        cfg, 6.0, (cfg.size // 2 + 92, cfg.size // 2), nodule_hu=0.0,
+    )
     return cfg, clean, nod_mask, roi, lung
 
 
@@ -20,15 +27,39 @@ def test_nodule_size_geometry():
     _, nod_mask, roi, _ = build_phantom(cfg, 6.0, (cfg.size // 2 + 92, cfg.size // 2))
     area = int(nod_mask.sum())
     assert 30 < area < 90, f"unexpected nodule mask area: {area}"
-    # measurement ROI is deliberately eroded by 1.5 px, so it must be smaller
+    # measurement ROI is deliberately eroded, so it must be smaller than full disc
     assert 0 < int(roi.sum()) < area
 
 
+def test_small_nodule_roi_has_multiple_pixels():
+    cfg = PhantomConfig()
+    _, nod_mask, roi, _ = build_phantom(cfg, 3.0, (cfg.size // 2 + 92, cfg.size // 2))
+    assert int(roi.sum()) >= 4, f"3 mm ROI too small: {int(roi.sum())} px"
+    assert int(roi.sum()) < int(nod_mask.sum())
+
+
+def test_solid_vs_ggn_contrast():
+    cfg = PhantomConfig()
+    pos = (cfg.size // 2 + 92, cfg.size // 2)
+    clean_s, _, roi_s, lung = build_phantom(cfg, 6.0, pos, nodule_hu=0.0)
+    clean_g, _, roi_g, _ = build_phantom(cfg, 6.0, pos, nodule_hu=-650.0)
+    bg = background_ring_mask(cfg.size, pos, 22, 44, lung)
+
+    # Background ring should be pure lung parenchyma (no vessels inside clearance zone)
+    assert float(clean_s[bg > 0.5].std()) < 1e-3
+
+    c_solid = float(clean_s[roi_s > 0.5].mean() - clean_s[bg > 0.5].mean())
+    c_ggn = float(clean_g[roi_g > 0.5].mean() - clean_g[bg > 0.5].mean())
+    assert c_solid == pytest.approx(850.0, abs=1.0)
+    assert c_ggn == pytest.approx(200.0, abs=1.0)
+    assert c_solid > c_ggn > 0
+
+
 def test_nodule_contrast_is_positive(phantom):
-    _, clean, _, roi, _ = phantom
-    bg = background_ring_mask(clean.shape[0],
-                              (clean.shape[0] // 2 + 92, clean.shape[1] // 2),
-                              22, 44, clean < -500)
+    _, clean, _, roi, lung = phantom
+    bg = background_ring_mask(
+        clean.shape[0], (clean.shape[0] // 2 + 92, clean.shape[1] // 2), 22, 44, lung,
+    )
     assert clean[roi > 0.5].mean() > clean[bg > 0.5].mean()
 
 
@@ -44,15 +75,15 @@ def test_noise_reproducibility(phantom):
 def test_noise_scales_with_dose(phantom):
     _, clean, *_ = phantom
     lo = add_ldct_noise(clean, 5, seed=0).std()
-    hi = add_ldct_noise(clean, 100, seed=0).std()
+    hi = add_ldct_noise(clean, 200, seed=0).std()
     assert hi < lo
 
 
 def test_contrast_retention_identity(phantom):
-    _, clean, _, roi, _ = phantom
-    bg = background_ring_mask(clean.shape[0],
-                              (clean.shape[0] // 2 + 92, clean.shape[1] // 2),
-                              22, 44, clean < -500)
+    _, clean, _, roi, lung = phantom
+    bg = background_ring_mask(
+        clean.shape[0], (clean.shape[0] // 2 + 92, clean.shape[1] // 2), 22, 44, lung,
+    )
     assert abs(M.contrast_retention(clean, clean, roi, bg) - 100.0) < 1e-6
 
 
@@ -75,12 +106,25 @@ def test_denoise_none_is_identity(phantom):
     assert np.array_equal(D.denoise(clean, "none"), clean)
 
 
-def test_nlm_preserves_nodule(phantom):
-    _, clean, _, roi, _ = phantom
-    noisy = add_ldct_noise(clean, 20, seed=42)
-    den = D.denoise(noisy, "nlm", h=5.0, patch_size=5, patch_distance=6)
-    bg = background_ring_mask(clean.shape[0],
-                              (clean.shape[0] // 2 + 92, clean.shape[1] // 2),
-                              22, 44, clean < -500)
-    r = M.contrast_retention(clean, den, roi, bg)
-    assert 30 < r <= 105, r
+def test_nlm_and_tv_preserve_solid_nodule(phantom):
+    _, clean, _, roi, lung = phantom
+    noisy = add_ldct_noise(clean, 40, seed=42)
+    bg = background_ring_mask(
+        clean.shape[0], (clean.shape[0] // 2 + 92, clean.shape[1] // 2), 22, 44, lung,
+    )
+    den_nlm = D.denoise(noisy, "nlm", h_factor=1.15, patch_size=5, patch_distance=6)
+    den_tv = D.denoise(noisy, "tv", weight_factor=2.0)
+    r_nlm = M.contrast_retention(clean, den_nlm, roi, bg)
+    r_tv = M.contrast_retention(clean, den_tv, roi, bg)
+    assert 60 < r_nlm <= 105, r_nlm
+    assert 60 < r_tv <= 105, r_tv
+
+
+def test_random_training_phantom_is_diverse_and_leak_free():
+    cfg = PhantomConfig()
+    test_pos = (cfg.size // 2 + 92, cfg.size // 2)
+    rng = np.random.default_rng(1234)
+    p1 = build_random_training_phantom(cfg, rng, excluded_position=test_pos)
+    p2 = build_random_training_phantom(cfg, rng, excluded_position=test_pos)
+    assert p1.shape == (cfg.size, cfg.size)
+    assert not np.array_equal(p1, p2)

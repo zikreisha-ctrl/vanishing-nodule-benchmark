@@ -14,7 +14,7 @@ class PhantomConfig:
     air_hu: float = -1000.0
     bone_hu: float = 500.0
     vessel_hu: float = 60.0
-    nodule_hu: float = 30.0
+    nodule_hu: float = 0.0
     vessel_seed: int = 42
 
 
@@ -36,10 +36,9 @@ def _lung_mask(cfg):
     return left | right
 
 
-def build_phantom(cfg, nodule_size_mm, nodule_position=None):
+def _base_thorax(cfg):
     S = cfg.size
     cx, cy = S // 2, S // 2
-
     img = np.full((S, S), cfg.air_hu, dtype=np.float32)
     body = _ellipse(S, cx, cy, rx=S * 0.42, ry=S * 0.38)
     img[body] = cfg.tissue_hu
@@ -47,32 +46,104 @@ def build_phantom(cfg, nodule_size_mm, nodule_position=None):
     img[lung] = cfg.lung_hu
     spine = _ellipse(S, cx, cy + S * 0.32, rx=S * 0.04, ry=S * 0.04)
     img[spine] = cfg.bone_hu
+    return img, lung
+
+
+def _insert_nodule(img, lung, nx, ny, nodule_size_mm, nodule_hu, cfg):
+    S = cfg.size
+    radius_px = (nodule_size_mm / 2.0) / cfg.pixel_spacing_mm
+    yy, xx = np.mgrid[:S, :S]
+    dist = np.sqrt((xx - nx) ** 2 + (yy - ny) ** 2)
+    soft = np.clip(1.0 - (dist - (radius_px - 1.0)) / 2.0, 0.0, 1.0)
+    soft *= lung.astype(np.float32)
+    out = img + (nodule_hu - cfg.lung_hu) * soft
+    return out, radius_px
+
+
+def build_phantom(
+    cfg: PhantomConfig,
+    nodule_size_mm: float,
+    nodule_position: Optional[Tuple[int, int]] = None,
+    nodule_hu: Optional[float] = None,
+    clearance_px: float = 48.0,
+):
+    """Build deterministic held-out evaluation phantom with a single isolated nodule.
+
+    Vessels are kept outside ``clearance_px`` of ``nodule_position`` so the
+    background annulus measures pure lung parenchyma noise rather than vessel
+    variance.
+    """
+    S = cfg.size
+    cx, cy = S // 2, S // 2
+    img, lung = _base_thorax(cfg)
+
+    if nodule_position is None:
+        nodule_position = (cx + 92, cy)
+    nx, ny = nodule_position
+    target_hu = cfg.nodule_hu if nodule_hu is None else float(nodule_hu)
 
     rng = np.random.default_rng(cfg.vessel_seed)
     lung_ys, lung_xs = np.where(lung)
-    for _ in range(20):
-        idx = rng.integers(0, len(lung_ys))
+    placed = 0
+    attempts = 0
+    while placed < 20 and attempts < 400:
+        attempts += 1
+        idx = int(rng.integers(0, len(lung_ys)))
+        vy, vx = int(lung_ys[idx]), int(lung_xs[idx])
+        r = int(rng.integers(2, 5))
+        if np.hypot(vx - nx, vy - ny) < clearance_px + r:
+            continue
+        v = _disc(S, vx, vy, r)
+        img[v & lung] = cfg.vessel_hu
+        placed += 1
+
+    img, radius_px = _insert_nodule(img, lung, nx, ny, nodule_size_mm, target_hu, cfg)
+
+    nodule_mask = _disc(S, nx, ny, radius_px).astype(np.float32) * lung
+    roi_radius = max(radius_px - 1.0, 1.0)
+    nodule_roi = _disc(S, nx, ny, roi_radius).astype(np.float32) * lung
+
+    return img.astype(np.float32), nodule_mask, nodule_roi, lung
+
+
+def build_random_training_phantom(
+    cfg: PhantomConfig,
+    rng: np.random.Generator,
+    excluded_position: Optional[Tuple[int, int]] = None,
+    exclude_radius_px: float = 40.0,
+):
+    """Build a randomized lung CT phantom for leak-free deep denoiser training.
+
+    Randomizes vessel layout, number of nodules (1-3), nodule positions across
+    both lungs (avoiding ``excluded_position``), sizes (2.5-12 mm), and HU
+    contrasts spanning ground-glass (-700 HU) through solid (+50 HU) lesions.
+    """
+    S = cfg.size
+    img, lung = _base_thorax(cfg)
+    lung_ys, lung_xs = np.where(lung)
+
+    n_vessels = int(rng.integers(15, 30))
+    for _ in range(n_vessels):
+        idx = int(rng.integers(0, len(lung_ys)))
         vy, vx = int(lung_ys[idx]), int(lung_xs[idx])
         r = int(rng.integers(2, 5))
         v = _disc(S, vx, vy, r)
         img[v & lung] = cfg.vessel_hu
 
-    if nodule_position is None:
-        nodule_position = (cx + 92, cy)
-    nx, ny = nodule_position
-    radius_px = (nodule_size_mm / 2.0) / cfg.pixel_spacing_mm
+    n_nodules = int(rng.integers(1, 4))
+    for _ in range(n_nodules):
+        for _try in range(50):
+            idx = int(rng.integers(0, len(lung_ys)))
+            ny, nx = int(lung_ys[idx]), int(lung_xs[idx])
+            if excluded_position is not None:
+                if np.hypot(nx - excluded_position[0], ny - excluded_position[1]) < exclude_radius_px:
+                    continue
+            size_mm = float(rng.uniform(2.5, 12.0))
+            nod_hu = float(rng.uniform(-700.0, 50.0))
+            img, _ = _insert_nodule(img, lung, nx, ny, size_mm, nod_hu, cfg)
+            break
 
-    yy, xx = np.mgrid[:S, :S]
-    dist = np.sqrt((xx - nx) ** 2 + (yy - ny) ** 2)
-    soft = np.clip(1.0 - (dist - (radius_px - 1.0)) / 2.0, 0.0, 1.0)
-    soft *= lung.astype(np.float32)
-    img = img + (cfg.nodule_hu - cfg.lung_hu) * soft
-
-    nodule_mask = _disc(S, nx, ny, radius_px).astype(np.float32) * lung
-    roi_radius = max(radius_px - 1.5, 0.5)
-    nodule_roi = _disc(S, nx, ny, roi_radius).astype(np.float32) * lung
-
-    return img.astype(np.float32), nodule_mask, nodule_roi, lung
+    return img.astype(np.float32)
 
 
 def background_ring_mask(size, nodule_position, inner_px, outer_px, lung_mask):

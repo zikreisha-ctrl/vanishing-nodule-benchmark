@@ -5,6 +5,8 @@ __pycache__/
 .pytest_cache/
 results/tables/*.csv
 results/figures/*.png
+!results/figures/01_comparison_grid.png
+!results/figures/05_global_vs_local_tradeoff.png
 results/figures/*.svg
 *.pt
 *.pth
