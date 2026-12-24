@@ -4,7 +4,7 @@
 *(IMRaD skeleton — fill every `[CITATION NEEDED]` from PubMed before submission.)*
 
 ## Abstract (150–200 words)
-- Background: LDCT reduces dose but increases quantum noise; denoisers proposed as fix `[CITATION NEEDED]`.
+- Background: LDCT reduces dose but increases quantum noise; denoisers proposed as fix [2, 3].
 - Objective: quantify the *dose × nodule-size* threshold at which denoisers stop preserving small nodules.
 - Methods: 2D calibrated HU phantom (0.7 mm/px, 512×512), nodules 3/6/10 mm, Poisson+Gaussian noise at 5–100 mAs, four denoisers (NLM, TV, DnCNN, U-Net), metrics = Contrast Retention / CNR / PSNR / SSIM, vanishing threshold = CR < 50 % via monotone interpolation.
 - Results: auto-fill from `results/tables/vanishing.csv`.
@@ -12,9 +12,9 @@
 
 ## 1. Introduction
 - Radiation dose optimisation; KKM 2025 National Diagnostic Reference Levels.
-- Trade-off: LDCT vs quantum noise `[CITATION NEEDED: LDCT background]`.
-- Denoising renaissance: BM3D/NLM/TV → CNN `[CITATION NEEDED: denoiser methods]`.
-- Gap: most benchmarks report global PSNR/SSIM, not small-nodule preservation `[CITATION NEEDED: prior work acknowledging this gap]`.
+- Trade-off: LDCT vs quantum noise [1, 2].
+- Denoising renaissance: BM3D/NLM/TV → CNN [2, 3] `[CITATION NEEDED: original NLM / TV / BM3D papers — not PubMed-indexed, verify via DOI]`.
+- Gap: most benchmarks report global PSNR/SSIM, not small-nodule preservation [4] `[verify: [4] shows task-based (observer) performance diverges across denoisers; does not itself critique PSNR/SSIM]`.
 
 ## 2. Methods
 ### 2.1 Phantom design — `src/phantom.py`
@@ -49,3 +49,9 @@
 | Fig 2–5 | results/figures/*.png | python -m src.visualize |
 
 **Never hand-edit any result.**
+
+## References (PubMed-verified via NCBI E-utilities, 2026-12-24)
+1. National Lung Screening Trial Research Team. Reduced lung-cancer mortality with low-dose computed tomographic screening. *N Engl J Med*. 2011;365:395-409. doi:10.1056/NEJMoa1102873. PMID: 21714641.
+2. Chen H, et al. Low-Dose CT With a Residual Encoder-Decoder Convolutional Neural Network. *IEEE Trans Med Imaging*. 2017;36:2524-2535. doi:10.1109/TMI.2017.2715284. PMID: 28622671.
+3. Zhang K, et al. Beyond a Gaussian Denoiser: Residual Learning of Deep CNN for Image Denoising. *IEEE Trans Image Process*. 2017;26:3142-3155. doi:10.1109/TIP.2017.2662206. PMID: 28166495.
+4. McCollough CH, et al. Low-dose CT for the detection and classification of metastatic liver lesions: Results of the 2016 Low Dose CT Grand Challenge. *Med Phys*. 2017;44:e339-e352. doi:10.1002/mp.12345. PMID: 29027235.
