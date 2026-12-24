@@ -54,3 +54,28 @@ def load_lidc_slices(split="test", max_volumes=20, upsize=512) -> List[Tuple[np.
                 mask = _resize_to(mask, upsize, order=0)
                 out.append((img_hu, mask))
     return out
+
+
+# ---------------------------------------------------------------------------
+# Real-CT validation loader (NoduleMNIST3D, native 28x28, normalized [0, 1]).
+#
+# NOTE on the legacy ``load_lidc_slices`` above: it rescales uint8 values to a
+# nominal HU range and treats ``label`` as nodule presence. NoduleMNIST3D
+# crops are pre-windowed uint8 and EVERY sample contains a nodule (label =
+# benign vs. malignant), so the real-CT benchmark below uses normalized
+# intensity only and ignores the label.
+# ---------------------------------------------------------------------------
+def load_nodulemnist_volumes(split: str = "test", max_volumes: int | None = None):
+    """Return a float32 array ``(N, 28, 28, 28)`` in [0, 1] for one official split."""
+    if split not in ("train", "val", "test"):
+        raise ValueError("split must be 'train', 'val' or 'test'")
+    try:
+        from medmnist import NoduleMNIST3D
+    except ImportError as e:
+        raise ImportError("medmnist not installed. `pip install medmnist`.") from e
+    ds = NoduleMNIST3D(split=split, download=True, as_rgb=False)
+    n = len(ds) if max_volumes is None else min(max_volumes, len(ds))
+    vols = np.stack([np.asarray(ds[i][0])[0] for i in range(n)]).astype(np.float32)
+    if vols.max() > 1.5:
+        vols = vols / 255.0
+    return vols

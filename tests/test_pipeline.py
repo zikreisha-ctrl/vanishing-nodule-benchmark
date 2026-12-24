@@ -215,3 +215,23 @@ def test_latex_table_escapes_gt_symbol():
     sens = multi_threshold_table(df, [50.0])
     tex = table_latex(sens, 50.0)
     assert "$>200$" in tex
+
+
+def test_lidc_roi_bg_masks_geometry_and_stratification():
+    from src.lidc_benchmark import roi_bg_masks, clean_contrast, stratify_by_contrast
+    roi, bg = roi_bg_masks(28, 28)
+    assert roi.shape == (28, 28) and roi[13, 13] == 1 and roi[13, 14] == 1
+    assert roi.sum() > 20 and bg.sum() > 50
+    assert (roi * bg).sum() == 0          # disjoint
+    assert bg[13, 13] == 0 and bg[0, 0] == 0  # ring excludes centre and far corners
+    # synthetic crops: centre brightness b over background 0.2
+    contrasts = []
+    for b in (0.21, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9):
+        img = np.full((28, 28), 0.2, np.float32)
+        img[roi > 0.5] = b
+        contrasts.append(clean_contrast(img, roi, bg))
+    assert np.allclose(contrasts[3], 0.2, atol=1e-6)
+    st = stratify_by_contrast(contrasts, min_contrast=0.02)
+    # 0.21 -> contrast 0.01 is below min and excluded; 8 left, tertile k=3
+    assert 0 not in st["low"] and len(st["low"]) == len(st["high"]) == 3
+    assert max(np.take(contrasts, st["low"])) < min(np.take(contrasts, st["high"]))
