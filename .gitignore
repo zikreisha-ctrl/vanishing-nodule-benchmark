@@ -7,6 +7,7 @@ results/tables/*.csv
 !results/tables/raw_metrics.csv
 !results/tables/vanishing.csv
 !results/tables/sensitivity_thresholds.csv
+!results/tables/lidc_summary.csv
 results/tables/*.npz
 results/figures/*.png
 !results/figures/01_comparison_grid.png
@@ -14,6 +15,7 @@ results/figures/*.png
 !results/figures/02_retention_curves.png
 !results/figures/03_cnr_curves.png
 !results/figures/04_vanishing_summary.png
+!results/figures/06_lidc_real_ct.png
 results/figures/*.svg
 *.pt
 *.pth

@@ -32,6 +32,17 @@ All numbers are from `results/tables/summary_for_paper.md` (latest fixed sweep).
 
 **CNR alone can also be fooled.** At 5 mAs `nlm` erases 86% of the 3 mm GGN's contrast (14.0% retained) and `tv` erases 79% (20.9% retained). Yet both still have CNR above the Rose = 3 threshold (3.45 and 5.23), because heavy smoothing pushes background noise (`bg_std`) close to zero. Reporting Contrast Retention next to CNR catches lesion erasure that PSNR, SSIM and CNR alone miss.
 
+## Real-CT Validation (LIDC-IDRI / NoduleMNIST3D)
+To check whether the phantom pattern holds on real patient CT nodules, I ran a parallel validation on `medmnist.NoduleMNIST3D` (`notebooks/02_lidc_benchmark.ipynb`, `src/lidc_benchmark.py`). These are pre-windowed 28×28×28 uint8 LIDC-IDRI crops normalized to `[0, 1]` (no Hounsfield units are claimed; noise is reported as normalized `sigma` from 0.03 to 0.20). `dncnn` and `unet` were trained **only** on the official `train` split (30 epochs) and evaluated on the held-out `test` split, stratified by clean ROI-to-background contrast into **Low-Contrast** (bottom third, `n = 78`) and **High-Contrast** (top third, `n = 78`) nodules. Full tables are in `results/tables/lidc_summary.md` and `results/tables/lidc_summary.csv`.
+
+![Real LIDC-IDRI validation](results/figures/06_lidc_real_ct.png)
+
+*(Note: the top strip shows a single median low-contrast test crop at σ = 0.10, which happens to be juxtapleural, so its individual CR numbers differ from the `n = 78` stratum mean plotted below.)*
+
+- **High-Contrast real nodules (solid-like):** Stay well above 50% retention across all tested noise levels (`σ = 0.03-0.20`). At `σ = 0.20`, mean retention is **98.5 ± 6.9% (`dncnn`)**, **98.1 ± 7.0% (`unet`)**, **74.1 ± 14.6% (`nlm`)**, **73.1 ± 9.0% (`tv`)**, and **99.7 ± 8.2% (`none`)**.
+- **Low-Contrast real nodules (subtle / GGN-like):** The Global vs. Local paradox reproduces clearly for classical filters: `nlm` drops below 50% retention by `σ = 0.10` (**47.1 ± 47.9%**) and collapses to **6.3 ± 65.0%** at `σ = 0.20` (while boosting PSNR from 15.7 → 21.5 dB and SSIM from 0.33 → 0.50); `tv` drops to **44.8 ± 48.3%** at `σ = 0.15` and **32.5 ± 46.8%** at `σ = 0.20`. Leak-free `dncnn` and `unet` retain **86.9 ± 43.1%** and **85.8 ± 41.5%** at `σ = 0.20` (25.2 / 24.9 dB PSNR, 0.68 / 0.66 SSIM).
+- **Why the CNR-flattening trap did not trigger here:** Unlike the uniform phantom lung, real lung parenchyma in the background ring contains vessels, septa, and pleura, so `bg_std` never collapses near zero—keeping low-contrast mean CNR ≤ 2.18 across all methods (`nlm` 0.70, `tv` 1.12 at `σ = 0.20`).
+
 ## How to Run
 ```bash
 git clone https://github.com/zikreisha-ctrl/vanishing-nodule-benchmark
@@ -41,15 +52,15 @@ pip install -r requirements.txt
 pytest tests/
 make all    # classical (nlm, tv) sweep on CPU, plus tables and figures
 ```
-The deep-denoiser (`dncnn`, `unet`) sweep needs a GPU. Run `notebooks/03_standalone_deep_sweep_colab.ipynb` on Colab; it is self-contained and downloads `deep_sweep_results_fixed.zip`.
+The GPU sweeps run in Colab: `notebooks/03_standalone_deep_sweep_colab.ipynb` (self-contained 5-denoiser phantom sweep → `deep_sweep_results_fixed.zip`) and `notebooks/02_lidc_benchmark.ipynb` (real-CT NoduleMNIST3D validation → `lidc_validation_results.zip`).
 
-**Tracked results:** `results/tables/` (`summary_for_paper.md`, `.tex`, `raw_metrics.csv`, `vanishing.csv`, `sensitivity_thresholds.csv`) and `results/figures/` (`01`-`05` PNGs), all from the latest fixed sweep. Re-running `make all` overwrites them.
+**Tracked results:** `results/tables/` (`summary_for_paper.md`, `.tex`, `raw_metrics.csv`, `vanishing.csv`, `sensitivity_thresholds.csv`, `lidc_summary.md`, `lidc_summary.csv`) and `results/figures/` (`01`-`06` PNGs). Re-running `make all` overwrites the phantom outputs.
 
 ## Limitations & Next Steps
-- This is a 2D calibrated digital phantom, not full 3D clinical CT volumes.
-- Results are averaged over only 3 noise repeats per condition. I plan to go to 10-15 repeats and add ±SD error bands.
-- The blind CNN denoisers (`dncnn`, `unet`) over-smooth slightly at high dose: 3 mm GGN retention goes from ~93% at 80 mAs to ~87% at 150-200 mAs. This is a known trade-off for blind denoisers trained over a wide noise range.
-- Next step: validate on real LIDC-IDRI lung CT slices (`notebooks/02_lidc_benchmark.ipynb`).
+- The phantom benchmark is 2D rather than full 3D clinical CT volumes, and currently averages over 3 noise repeats per condition (planning to expand to 10-15 repeats with ±SD error bands).
+- The blind CNN denoisers (`dncnn`, `unet`) over-smooth slightly at high dose on the phantom: 3 mm GGN retention goes from ~93% at 80 mAs to ~87% at 150-200 mAs, a known trade-off for blind denoisers trained over a wide noise range.
+- The LIDC-IDRI validation uses pre-windowed 28×28 crops (`NoduleMNIST3D`) with a fixed central disc ROI and surrounding ring rather than native-HU 3D DICOM volumes and radiologist segmentations.
+- Next step: evaluate on full-resolution native-HU LIDC-IDRI DICOM slices with radiologist masks and add an observer/reader check.
 
 ## AI Assistance Disclosure
 I designed the research question, experimental setup, and analysis, and verified all metrics and outputs; I used AI coding assistants (Claude Code and Antigravity) to help implement the Python/PyTorch pipeline, plotting scripts, and tests.
@@ -61,8 +72,9 @@ I designed the research question, experimental setup, and analysis, and verified
 | `src/noise.py` | Poisson + Gaussian LDCT noise simulator |
 | `src/denoisers.py` | NLM / TV and PyTorch DnCNN / U-Net |
 | `src/metrics.py` | Contrast Retention, CNR, PSNR, SSIM, vanishing threshold |
-| `src/evaluate.py`, `src/visualize.py`, `src/analysis.py` | Sweep, figures, tables |
-| `notebooks/` | Colab notebooks (phantom PoC, LIDC, standalone deep sweep) |
+| `src/evaluate.py`, `src/visualize.py`, `src/analysis.py` | Phantom sweep, figures, tables |
+| `src/data_loader.py`, `src/lidc_benchmark.py` | Real-CT `NoduleMNIST3D` loader & validation pipeline |
+| `notebooks/` | Colab notebooks (phantom PoC, LIDC validation, standalone deep sweep) |
 | `tests/test_pipeline.py` | pytest checks |
 
 ## License
