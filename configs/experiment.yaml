@@ -27,8 +27,8 @@ denoisers:
     nlm: {h_factor: 1.15, patch_size: 5, patch_distance: 6}
     tv:  {weight_factor: 2.0}
   deep:
-    dncnn: {depth: 17, channels: 64, epochs: 20, lr: 0.001, batch: 8}
-    unet:  {base_channels: 32, epochs: 20, lr: 0.001, batch: 8}
+    dncnn: {depth: 17, channels: 64, epochs: 40, lr: 0.001, batch: 16, patch_size: 128, patches_per_image: 8}
+    unet:  {base_channels: 32, epochs: 40, lr: 0.001, batch: 16, patch_size: 128, patches_per_image: 8}
 
 metrics:
   vanishing_contrast_threshold: 50.0

@@ -128,3 +128,16 @@ def test_random_training_phantom_is_diverse_and_leak_free():
     p2 = build_random_training_phantom(cfg, rng, excluded_position=test_pos)
     assert p1.shape == (cfg.size, cfg.size)
     assert not np.array_equal(p1, p2)
+
+
+def test_deep_patch_training_smoke(phantom):
+    _, clean, *_ = phantom
+    noisy = add_ldct_noise(clean, 20, seed=11)
+    model = D.train_deep_denoiser(
+        "unet", [(clean, noisy)],
+        epochs=1, lr=1e-3, batch=2, patch_size=64, patches_per_image=2,
+        seed=0, base_channels=8,
+    )
+    out = D.deep_denoise(noisy, model)
+    assert out.shape == clean.shape
+    assert np.isfinite(out).all()

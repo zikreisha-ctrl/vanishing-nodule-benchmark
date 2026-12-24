@@ -6,9 +6,9 @@
 ## Abstract (150–200 words)
 - Background: LDCT reduces dose but increases quantum noise; denoisers proposed as fix [2, 3].
 - Objective: quantify the *dose × nodule-size* threshold at which denoisers stop preserving small nodules.
-- Methods: 2D calibrated HU phantom (0.7 mm/px, 512×512), nodules 3/6/10 mm, Poisson+Gaussian noise at 5–100 mAs, four denoisers (NLM, TV, DnCNN, U-Net), metrics = Contrast Retention / CNR / PSNR / SSIM, vanishing threshold = CR < 50 % via monotone interpolation.
-- Results: auto-fill from `results/tables/vanishing.csv`.
-- Conclusions: auto-fill from `results/tables/vanishing.csv`.
+- Methods: 2D calibrated HU phantom (0.7 mm/px, 512×512), solid (0 HU) vs. ground-glass (-650 HU) nodules at 3/6/10 mm, Poisson+Gaussian noise at 5–200 mAs, four denoisers (noise-adaptive NLM/TV, leak-free DnCNN/U-Net) + `"none"` control, metrics = Contrast Retention / CNR / PSNR / SSIM, vanishing threshold = CR < 50 % via monotone interpolation.
+- Results: auto-fill from `results/tables/summary_for_paper.md`.
+- Conclusions: auto-fill from `results/tables/summary_for_paper.md`.
 
 ## 1. Introduction
 - Radiation dose optimisation; KKM 2025 National Diagnostic Reference Levels.
@@ -17,21 +17,22 @@
 - Gap: global PSNR/SSIM improvements do not guarantee preserved clinical lesion/nodule features or diagnostic performance [4, 7].
 
 ## 2. Methods
-### 2.1 Phantom design — `src/phantom.py`
-### 2.2 Noise simulation — Poisson quantum + Gaussian floor (`src/noise.py`)
-### 2.3 Denoisers — NLM, TV, DnCNN (17-layer), U-Net (2-level, 32 base)
+### 2.1 Phantom design — `src/phantom.py` (Solid vs. GGN + leak-free random training phantoms)
+### 2.2 Noise simulation — Poisson quantum + Gaussian floor (`src/noise.py`, 5–200 mAs)
+### 2.3 Denoisers — noise-adaptive NLM & TV, leak-free DnCNN (17-layer) & U-Net (2-level, 32 base)
 ### 2.4 Metrics — Contrast Retention (headline), CNR (Rose threshold 3), Vanishing Threshold (CR = 50 %), PSNR / SSIM
 ### 2.5 Reproducibility — fixed seeds, deterministic ops, pytest
 
 ## 3. Results
 ### 3.1 Primary table
-- **Table 2** (`results/tables/summary_for_paper.tex`): vanishing dose × size × denoiser at 50 % cutoff.
+- **Table 2** (`results/tables/summary_for_paper.tex`): vanishing dose × type × size × denoiser at 50 % cutoff.
 - **Table 3** (`results/tables/sensitivity_thresholds.csv`): robustness across 30 / 50 / 70 % cutoffs.
 ### 3.2 Figures
+- Fig 1 — `01_comparison_grid.png` (3 mm Solid vs. GGN @ 10 mAs zoom-in)
 - Fig 2 — `02_retention_curves.png`
 - Fig 3 — `03_cnr_curves.png`
 - Fig 4 — `04_vanishing_summary.png`
-- Fig 5 — `05_nodule_zoomins.png`
+- Fig 5 — `05_global_vs_local_tradeoff.png` (Global PSNR/SSIM vs. Local 3 mm Contrast Retention)
 
 ## 4. Discussion
 - Larger nodules tolerate aggressive denoising; 3 mm nodules fail first.

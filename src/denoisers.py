@@ -104,8 +104,24 @@ def _from_tensor(t):
     return (t.detach().cpu().numpy()[0, 0] * 1000.0).astype(np.float32)
 
 
-def train_deep_denoiser(kind, clean_noisy_pairs, epochs=20, lr=1e-3,
-                        batch=8, seed=0, **arch_kwargs):
+def _extract_patches(cleans, noisys, patch_size, patches_per_image, gen):
+    """Extract matched random (clean, noisy) spatial patches for efficient training."""
+    n, _, h, w = cleans.shape
+    if patch_size is None or patch_size >= min(h, w):
+        return cleans, noisys
+    c_patches, n_patches = [], []
+    for i in range(n):
+        ys = torch.randint(0, h - patch_size + 1, (patches_per_image,), generator=gen)
+        xs = torch.randint(0, w - patch_size + 1, (patches_per_image,), generator=gen)
+        for y0, x0 in zip(ys.tolist(), xs.tolist()):
+            c_patches.append(cleans[i:i + 1, :, y0:y0 + patch_size, x0:x0 + patch_size])
+            n_patches.append(noisys[i:i + 1, :, y0:y0 + patch_size, x0:x0 + patch_size])
+    return torch.cat(c_patches, dim=0), torch.cat(n_patches, dim=0)
+
+
+def train_deep_denoiser(kind, clean_noisy_pairs, epochs=40, lr=1e-3,
+                        batch=16, patch_size=128, patches_per_image=8,
+                        seed=0, **arch_kwargs):
     torch.manual_seed(seed)
     if kind == "dncnn":
         model = DnCNN(depth=arch_kwargs.get("depth", 17),
@@ -118,18 +134,25 @@ def train_deep_denoiser(kind, clean_noisy_pairs, epochs=20, lr=1e-3,
     dev = _device()
     model = model.to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(epochs, 1))
     loss_fn = nn.MSELoss()
 
-    cleans = torch.cat([_to_tensor(c) for c, _ in clean_noisy_pairs], dim=0)
-    noisys = torch.cat([_to_tensor(n) for _, n in clean_noisy_pairs], dim=0)
-    n = len(clean_noisy_pairs)
+    cleans_full = torch.cat([_to_tensor(c) for c, _ in clean_noisy_pairs], dim=0)
+    noisys_full = torch.cat([_to_tensor(n) for _, n in clean_noisy_pairs], dim=0)
+
+    gen = torch.Generator()
+    gen.manual_seed(seed)
+    cleans, noisys = _extract_patches(
+        cleans_full, noisys_full, patch_size, patches_per_image, gen,
+    )
+    n = cleans.shape[0]
 
     use_amp = dev.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
-    micro = min(batch, 2) if use_amp else batch
+    micro = min(batch, 8) if use_amp else min(batch, 4)
 
     for _ep in range(epochs):
-        perm = torch.randperm(n)
+        perm = torch.randperm(n, generator=gen)
         for i in range(0, n, batch):
             batch_idx = perm[i:i + batch]
             opt.zero_grad(set_to_none=True)
@@ -143,6 +166,7 @@ def train_deep_denoiser(kind, clean_noisy_pairs, epochs=20, lr=1e-3,
                 scaler.scale(loss).backward()
             scaler.step(opt)
             scaler.update()
+        sched.step()
     model.eval()
     if use_amp:
         torch.cuda.empty_cache()
