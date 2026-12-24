@@ -37,6 +37,8 @@
 ## 4. Discussion
 - Larger nodules tolerate aggressive denoising; 3 mm nodules fail first.
 - Denoiser choice matters most for sub-6 mm nodules.
+- **CNR-flattening trap:** at 5 mAs, `nlm` keeps only 14.0% contrast retention on the 3 mm GGN yet has CNR 3.45 (above Rose = 3); `tv` keeps 20.9% with CNR 5.23. Heavy smoothing drives background noise near zero, so CNR alone misses the erased lesion.
+- **Mild high-dose over-smoothing bias:** blind CNN denoisers (`dncnn`, `unet`) lose some 3 mm GGN contrast between 80 and 200 mAs (~93% down to ~87%), a likely trade-off of wide-noise-range blind denoising.
 - Limitations: 2D phantom, no patient data, no observer study, medmnist HU rescaling.
 
 ## 5. Conclusion
