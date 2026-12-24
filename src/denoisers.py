@@ -102,21 +102,34 @@ def train_deep_denoiser(kind, clean_noisy_pairs, epochs=20, lr=1e-3,
     noisys = torch.cat([_to_tensor(n) for _, n in clean_noisy_pairs], dim=0)
     n = len(clean_noisy_pairs)
 
+    use_amp = dev.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    micro = min(batch, 2) if use_amp else batch
+
     for _ep in range(epochs):
         perm = torch.randperm(n)
         for i in range(0, n, batch):
-            idx = perm[i:i + batch]
-            x = noisys[idx].to(dev)
-            y = cleans[idx].to(dev)
-            loss = loss_fn(model(x), y)
-            opt.zero_grad(); loss.backward(); opt.step()
+            batch_idx = perm[i:i + batch]
+            opt.zero_grad(set_to_none=True)
+            for j in range(0, len(batch_idx), micro):
+                idx = batch_idx[j:j + micro]
+                x = noisys[idx].to(dev)
+                y = cleans[idx].to(dev)
+                weight = len(idx) / len(batch_idx)
+                with torch.amp.autocast("cuda", enabled=use_amp):
+                    loss = loss_fn(model(x), y) * weight
+                scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
     model.eval()
+    if use_amp:
+        torch.cuda.empty_cache()
     return model
 
 
 def deep_denoise(image_hu, model):
     dev = _device()
-    with torch.no_grad():
+    with torch.no_grad(), torch.amp.autocast("cuda", enabled=(dev.type == "cuda")):
         y = model(_to_tensor(image_hu).to(dev))
     return _from_tensor(y)
 
