@@ -1,4 +1,6 @@
 # The Vanishing Nodule Threshold
+> **Read the full manuscript:** [The Vanishing Nodule Threshold (PDF)](paper/manuscript.pdf)
+
 
 *At what CT dose and nodule size do denoisers start erasing tiny lung nodules?*
 
