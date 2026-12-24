@@ -7,13 +7,13 @@ Lowering CT dose protects patients, but aggressive denoising can erase subtle ea
 
 This repository quantifies **at what simulated dose (5–200 mAs), nodule type (`solid` vs. `ggn`), and nodule size (3 / 6 / 10 mm)** classical noise-adaptive denoisers (`nlm`, `tv`) and leak-free deep denoisers (`dncnn`, `unet`) drop below a **50% local Contrast Retention** threshold, alongside a `"none"` control row.
 
-## Headline results (classical CPU sweep)
+## Headline results (full 5-denoiser L4 GPU sweep)
 
-At 10 mAs, both NLM and TV boost global PSNR by ~8–9 dB and preserve 3 mm **solid** nodules (0 HU), yet attenuate 3 mm **ground-glass nodules** (-650 HU) down to 24–31% contrast retention:
+At 10 mAs, classical noise-adaptive denoisers (`nlm`, `tv`) boost global PSNR by ~8–9 dB and preserve 3 mm **solid** nodules (0 HU), yet attenuate 3 mm **ground-glass nodules** (-650 HU) down to 24–31% contrast retention:
 
 ![Zoom-in comparison of 3 mm solid vs. GGN at 10 mAs](results/figures/01_comparison_grid.png)
 
-Global PSNR and SSIM remain nearly identical between solid and GGN phantoms and climb steadily with denoising, masking severe local contrast loss for 3 mm GGNs (vanishing below **39.5 mAs** for NLM and **57.4 mAs** for TV at the 50% cutoff):
+Across all five denoisers (`none`, `nlm`, `tv`, `dncnn`, `unet`), global PSNR and SSIM are nearly identical between solid and GGN phantoms and climb strongly with denoising (e.g., at 5 mAs, `unet` reaches 36.2 dB PSNR / 0.83 SSIM vs. 25.2 dB / 0.22 noisy), yet local 3 mm GGN contrast drops sharply—falling below 50% at **39.5 mAs** (`nlm`) and **57.4 mAs** (`tv`), and dropping to **54.2%** (`unet`) at 5 mAs (crossing 70% at **9.2 mAs**):
 
 ![Global PSNR/SSIM vs. Local 3 mm Nodule Contrast Retention](results/figures/05_global_vs_local_tradeoff.png)
 
