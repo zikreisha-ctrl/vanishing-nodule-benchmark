@@ -7,8 +7,12 @@ Lowering CT dose protects patients, but aggressive denoising can erase subtle ea
 
 This repository quantifies **at what simulated dose (5–200 mAs), nodule type (`solid` vs. `ggn`), and nodule size (3 / 6 / 10 mm)** classical noise-adaptive denoisers (`nlm`, `tv`) and leak-free deep denoisers (`dncnn`, `unet`) drop below a **50% local Contrast Retention** threshold, alongside a `"none"` control row.
 
-## Results
-Headline numbers are intentionally not quoted here. An earlier run used buggy deep-denoiser training and threshold logic (fixed in commit 165f7e8). Re-run `notebooks/03_standalone_deep_sweep_colab.ipynb` on a GPU, then regenerate `results/` with `python -m src.analysis` and `python -m src.visualize`, and quote the numbers from `results/tables/summary_for_paper.md`.
+## Results (full 5-denoiser GPU sweep, fixed pipeline)
+For a 3 mm **ground-glass nodule (GGN)** at 5 mAs, global PSNR rises from 25.1 dB (noisy) to 33.6-44.6 dB after denoising, yet local contrast retention is 14% (`nlm`), 21% (`tv`), 37% (`dncnn`) and 41% (`unet`). At 200 mAs the deep denoisers keep 87-88%, `nlm` keeps 98% and `tv` 72%. Solid 3 mm nodules are largely preserved by every denoiser except `tv` (64% at 5 mAs).
+The 50% retention threshold for the 3 mm GGN is crossed at about 7.0 mAs (`dncnn`), 7.4 mAs (`unet`), 29.1 mAs (`nlm`) and 42.4 mAs (`tv`). Full tables are in `results/tables/summary_for_paper.md`.
+
+![Zoom-in comparison](results/figures/01_comparison_grid.png)
+![Global vs local trade-off](results/figures/05_global_vs_local_tradeoff.png)
 
 ## Quick start
 ```bash
